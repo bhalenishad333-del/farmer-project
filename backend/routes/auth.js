@@ -1,36 +1,53 @@
-const router = require('express').Router()
-const User = require('../models/User')
-const bcrypt = require('bcryptjs')
-const jwt = require('jsonwebtoken')
+// 
+const express = require("express")
+const router = express.Router()
 
-router.post('/register', async(req,res)=>{
+const User = require("../models/User")
+const bcrypt = require("bcrypt")
+const jwt = require("jsonwebtoken")
 
- const hashed = await bcrypt.hash(req.body.password,10)
+// REGISTER
+router.post("/register", async (req, res) => {
+  try {
+    const { email, password } = req.body
 
- const user = new User({
-  name:req.body.name,
-  email:req.body.email,
-  password:hashed,
-  role:req.body.role
- })
+    const existingUser = await User.findOne({ email })
+    if (existingUser) {
+      return res.status(400).json({ message: "User already exists" })
+    }
 
- await user.save()
- res.json(user)
+    const hashedPassword = await bcrypt.hash(password, 10)
+
+    const user = new User({ email, password: hashedPassword })
+    await user.save()
+
+    res.json({ message: "User registered" })
+
+  } catch (err) {
+    res.status(500).json({ message: "Error" })
+  }
 })
 
-router.post('/login', async(req,res)=>{
+// LOGIN
+router.post("/login", async (req, res) => {
+  try {
+    const { email, password } = req.body
 
- const user = await User.findOne({email:req.body.email})
+    const user = await User.findOne({ email })
+    if (!user) return res.status(400).json({ message: "User not found" })
 
- if(!user) return res.send("User not found")
+    const isMatch = await bcrypt.compare(password, user.password)
+    if (!isMatch) return res.status(400).json({ message: "Wrong password" })
 
- const valid = await bcrypt.compare(req.body.password,user.password)
+    const token = jwt.sign({ userId: user._id }, "secretkey", {
+      expiresIn: "1d"
+    })
 
- if(!valid) return res.send("Invalid password")
+    res.json({ token })
 
- const token = jwt.sign({id:user._id},"secret")
-
- res.json({token,user})
+  } catch (err) {
+    res.status(500).json({ message: "Error" })
+  }
 })
 
 module.exports = router
